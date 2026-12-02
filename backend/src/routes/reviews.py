@@ -4,10 +4,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
+from src.cache import write_allowed
 from src.enums import Role
+from src.errors import Problem
 from src.principal import current_user, require
+from src.schemas.recoveries import HandoffIssue
 from src.schemas.reviews import ReviewInput, ReviewItem
-from src.services import exports, reviews
+from src.services import exports, recoveries, reviews
 
 
 router = APIRouter(prefix="/runs/{run_id}", tags=["Review and handoff"])
@@ -26,6 +29,14 @@ def submit_review(run_id: UUID, data: ReviewInput, user=Depends(require(Role.REV
 @router.get("/release")
 def release(run_id: UUID, _user=Depends(current_user)):
     return exports.publication(run_id)
+
+
+@router.post("/issue", response_model=HandoffIssue)
+def issue(run_id: UUID, user=Depends(require(Role.ANALYST))):
+    """Issue the normal lamps of an approved range-recovered run, once per lamp."""
+    if not write_allowed(f"signout:{user['id']}", 30):
+        raise Problem(429, "signout_limited", "Sign-out quota reached.")
+    return recoveries.issue_for_run(run_id, user["id"])
 
 
 @router.get("/release.csv", response_class=Response)

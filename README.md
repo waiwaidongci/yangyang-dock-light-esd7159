@@ -48,6 +48,17 @@ curl --fail http://127.0.0.1:18289/api/auth/login \
 按 `review` 返回分组数量和复核数，可把 `group_totals` 中的键传给 `group` 取得组内分页。
 响应包含原始观测批次 SHA-256，便于下游追踪。
 
+## 量程复原与提前签领
+
+照度计丢失量程记录时，同一台表在整批只用过一档，各档读数可按倍率找回。复原分析把每台表的候选档位组合逐一复原整批（`measured_lux` 按档位倍率缩放，参考读数不变），并用原筛查与放行门槛（`retained_fit_probability` ≥ 0.01）判断。
+
+1. 分析员向 `POST /api/range-recoveries` 提交 `dataset_id` 与 `meters`（每台表给出 `key`、候选 `candidates` 档位及倍率；单台表可省略 `observation_ids`，默认覆盖整批；多台表须显式划分且不重叠）。响应的 `combinations` 给出每种组合的指标与复核名单，`all_pass` 表示每种组合都过原放行门槛，`eligible_lamps` 为每种组合都判正常的灯箱。
+2. 审核员向 `PUT /api/range-recoveries/{id}/review` 写入结论；只有 `all_pass` 为真才能批准，复核结论不可更改。
+3. 获批后分析员向 `POST /api/range-recoveries/{id}/sign-outs` 提前签领（`lamps` 为空表示全部合格灯箱）。同一批次同一盏灯只发一次，重试返回已有回执，不重复发灯。
+4. 审核员向 `POST /api/range-recoveries/{id}/finalize` 核定档位，`combination_index` 只能从已评估的候选组合中选。核定后系统自动生成复原批次并提交计算，整批按原流程复核、交接。复原读数超出输入范围（如 `measured_lux` 超出 1–3000）的组合不能进入原流程。
+5. 复原批次的运行获批后，分析员向 `POST /api/runs/{id}/issue` 正式发灯。已提前签领的灯箱仍计入该批统计，但只发一次；响应分列本次新发与已发灯箱。
+6. 任何登录角色可凭 `GET /api/sign-outs/{id}` 回读回执，`evidence` 保存签领时的筛查依据（门槛、各组合指标与该灯判定），不随后续数据变化。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。

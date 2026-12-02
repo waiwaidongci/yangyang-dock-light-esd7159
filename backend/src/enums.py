@@ -17,3 +17,14 @@ class RunState(StrEnum):
 class Verdict(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
+
+
+class RecoveryState(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class SignOutSource(StrEnum):
+    EARLY = "early"
+    HANDOFF = "handoff"
